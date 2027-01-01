@@ -1,0 +1,6 @@
+{
+  "name": "AMBA Radar & Safety",
+  "description": "Aplicación PWA mobile-first para organizar búsquedas laborales en el AMBA, calcular sueldo neto descontando viáticos, controlar el alquiler y tener a mano tu ficha y protocolos de seguridad offline.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

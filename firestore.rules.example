@@ -1,0 +1,382 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Global Primitives ----------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Authorized recovery vault: strictly primary + trusted backup emails (both must be verified).
+    // Replace these placeholders with your real verified emails in your local firestore.rules (gitignored).
+    function isAuthorizedMember(vaultId) {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['owner@example.com', 'backup@example.com']
+        && vaultId == 'primary';
+    }
+
+    // Legacy read-only owner lock for one-time migration from /users/{uid}/...
+    function isLegacyOwner(userId) {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'owner@example.com'
+        && request.auth.uid == userId;
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isNonNegNumber(val, maxVal) {
+      return val is number && val >= 0 && val <= maxVal;
+    }
+
+    // ---------- Entity Validation Blueprints ----------
+    function isValidAddressChecks(checks) {
+      return checks is map
+        && checks.keys().hasAll(['streetVerified', 'localityVerified', 'accessVerified'])
+        && checks.keys().hasOnly(['streetVerified', 'localityVerified', 'accessVerified'])
+        && checks.streetVerified is bool
+        && checks.localityVerified is bool
+        && checks.accessVerified is bool;
+    }
+
+    function isValidAddress(addr) {
+      return addr is map
+        && addr.keys().hasAll(['streetAndNumber', 'localityOrDistrict', 'floorOrUnit', 'offlineReference', 'planBReturn', 'checks'])
+        && addr.keys().hasOnly(['streetAndNumber', 'localityOrDistrict', 'floorOrUnit', 'offlineReference', 'planBReturn', 'checks'])
+        && isBoundedString(addr.streetAndNumber, 0, 200)
+        && isBoundedString(addr.localityOrDistrict, 0, 140)
+        && isBoundedString(addr.floorOrUnit, 0, 160)
+        && isBoundedString(addr.offlineReference, 0, 260)
+        && isBoundedString(addr.planBReturn, 0, 260)
+        && isValidAddressChecks(addr.checks);
+    }
+
+    function isValidRedFlags(flags) {
+      return flags is map
+        && flags.keys().hasAll(['commissionOnly', 'payUpfrontRequired', 'noExactAddress', 'impossibleSchedule'])
+        && flags.keys().hasOnly(['commissionOnly', 'payUpfrontRequired', 'noExactAddress', 'impossibleSchedule'])
+        && flags.commissionOnly is bool
+        && flags.payUpfrontRequired is bool
+        && flags.noExactAddress is bool
+        && flags.impossibleSchedule is bool;
+    }
+
+    function isValidJob(data, expectedOwnerId) {
+      return data.keys().hasAll([
+          'ownerId', 'track', 'company', 'role', 'zone', 'modality', 'status',
+          'estimatedGrossPay', 'dailyCommuteCost', 'workDaysPerMonth', 'dailyWorkHours',
+          'travelTimeMinutes', 'transfersCount', 'address', 'redFlags', 'quickTags',
+          'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'track', 'company', 'role', 'zone', 'modality', 'status',
+          'receivedBy', 'contactName', 'contactPhone', 'contactEmail',
+          'estimatedGrossPay', 'dailyCommuteCost', 'workDaysPerMonth', 'dailyWorkHours',
+          'travelTimeMinutes', 'transfersCount', 'interviewDate',
+          'address', 'redFlags', 'quickTags', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == expectedOwnerId
+        && data.track in ['quick_cash', 'it_career']
+        && isBoundedString(data.company, 1, 160)
+        && isBoundedString(data.role, 1, 160)
+        && isBoundedString(data.zone, 0, 120)
+        && data.modality in ['onsite', 'hybrid', 'remote']
+        && data.status in ['sent', 'hand_delivered', 'seen', 'interview', 'trial', 'hired', 'discarded']
+        && (!('receivedBy' in data) || isBoundedString(data.receivedBy, 0, 120))
+        && (!('contactName' in data) || isBoundedString(data.contactName, 0, 120))
+        && (!('contactPhone' in data) || isBoundedString(data.contactPhone, 0, 40))
+        && (!('contactEmail' in data) || isBoundedString(data.contactEmail, 0, 160))
+        && isNonNegNumber(data.estimatedGrossPay, 100000000)
+        && isNonNegNumber(data.dailyCommuteCost, 500000)
+        && data.workDaysPerMonth is number && data.workDaysPerMonth >= 1 && data.workDaysPerMonth <= 31
+        && data.dailyWorkHours is number && data.dailyWorkHours >= 1 && data.dailyWorkHours <= 18
+        && isNonNegNumber(data.travelTimeMinutes, 600)
+        && isNonNegNumber(data.transfersCount, 20)
+        && (!('interviewDate' in data) || isBoundedString(data.interviewDate, 0, 40))
+        && isValidAddress(data.address)
+        && isValidRedFlags(data.redFlags)
+        && data.quickTags is list
+        && data.quickTags.size() <= 12
+        && (data.quickTags.size() == 0 || isBoundedString(data.quickTags[0], 1, 60))
+        && isBoundedString(data.notes, 0, 2000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransitLine(data, expectedOwnerId) {
+      return data.keys().hasAll([
+          'ownerId', 'mode', 'line', 'branch', 'stopOrStation',
+          'fare', 'frequencyMinutes', 'scheduleTimes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'mode', 'line', 'branch', 'stopOrStation',
+          'fare', 'frequencyMinutes', 'scheduleTimes', 'lastService', 'notes',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == expectedOwnerId
+        && data.mode in ['bus', 'train', 'subte']
+        && isBoundedString(data.line, 1, 60)
+        && isBoundedString(data.branch, 0, 120)
+        && isBoundedString(data.stopOrStation, 0, 140)
+        && isNonNegNumber(data.fare, 100000)
+        && data.frequencyMinutes is number && data.frequencyMinutes >= 1 && data.frequencyMinutes <= 180
+        && isBoundedString(data.scheduleTimes, 0, 600)
+        && (!('lastService' in data) || isBoundedString(data.lastService, 0, 20))
+        && (!('notes' in data) || isBoundedString(data.notes, 0, 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data, expectedOwnerId) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'amount', 'type', 'category', 'month', 'paid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'amount', 'type', 'category', 'month',
+          'dueDay', 'paid', 'recurring', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == expectedOwnerId
+        && isBoundedString(data.title, 1, 120)
+        && isNonNegNumber(data.amount, 100000000)
+        && data.type in ['fixed', 'variable']
+        && data.category in [
+          'housing', 'utilities', 'food', 'transport', 'health',
+          'subscriptions', 'leisure', 'shopping', 'debt', 'other'
+        ]
+        && data.month is string
+        && data.month.size() == 7
+        && data.month.matches('^\\d{4}-\\d{2}$')
+        && (!('dueDay' in data) || (data.dueDay is number && data.dueDay >= 1 && data.dueDay <= 31))
+        && data.paid is bool
+        && (!('recurring' in data) || data.recurring is bool)
+        && (!('notes' in data) || isBoundedString(data.notes, 0, 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRent(rent) {
+      return rent is map
+        && rent.keys().hasAll(['monthlyGoal', 'confirmedIncome', 'pendingIncome', 'currentSavings', 'jobSearchExpenses', 'dueDateDay'])
+        && rent.keys().hasOnly(['monthlyGoal', 'confirmedIncome', 'pendingIncome', 'currentSavings', 'jobSearchExpenses', 'dueDateDay'])
+        && isNonNegNumber(rent.monthlyGoal, 100000000)
+        && isNonNegNumber(rent.confirmedIncome, 100000000)
+        && isNonNegNumber(rent.pendingIncome, 100000000)
+        && isNonNegNumber(rent.currentSavings, 100000000)
+        && isNonNegNumber(rent.jobSearchExpenses, 100000000)
+        && rent.dueDateDay is number && rent.dueDateDay >= 1 && rent.dueDateDay <= 31;
+    }
+
+    function isValidSafety(safety) {
+      return safety is map
+        && safety.keys().hasAll([
+          'brandModel', 'imei1', 'imei2', 'phoneNumber', 'carrier',
+          'recoveryEmail', 'emergencyContactName', 'emergencyContactPhone', 'preTripChecklist'
+        ])
+        && safety.keys().hasOnly([
+          'brandModel', 'imei1', 'imei2', 'phoneNumber', 'carrier',
+          'recoveryEmail', 'emergencyContactName', 'emergencyContactPhone', 'preTripChecklist'
+        ])
+        && isBoundedString(safety.brandModel, 0, 120)
+        && isBoundedString(safety.imei1, 0, 30)
+        && isBoundedString(safety.imei2, 0, 30)
+        && isBoundedString(safety.phoneNumber, 0, 40)
+        && isBoundedString(safety.carrier, 0, 60)
+        && isBoundedString(safety.recoveryEmail, 0, 160)
+        && isBoundedString(safety.emergencyContactName, 0, 100)
+        && isBoundedString(safety.emergencyContactPhone, 0, 40)
+        && safety.preTripChecklist is map
+        && safety.preTripChecklist.size() <= 20;
+    }
+
+    function isValidPrivateSettings(data, expectedOwnerId) {
+      return data.keys().hasAll([
+          'ownerId', 'rent', 'safety', 'dailyStreetChecklist',
+          'dailyStreetChecklistDate', 'customFareRates', 'senderName',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'rent', 'safety', 'dailyStreetChecklist',
+          'dailyStreetChecklistDate', 'customFareRates', 'senderName',
+          'lastBackupAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == expectedOwnerId
+        && isValidRent(data.rent)
+        && isValidSafety(data.safety)
+        && data.dailyStreetChecklist is map
+        && data.dailyStreetChecklist.size() <= 20
+        && data.dailyStreetChecklistDate is string
+        && data.dailyStreetChecklistDate.size() == 10
+        && data.dailyStreetChecklistDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.customFareRates is map
+        && data.customFareRates.size() <= 40
+        && isBoundedString(data.senderName, 0, 100)
+        && (!('lastBackupAt' in data) || isBoundedString(data.lastBackupAt, 0, 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------- Shared Two-Account Recovery Vault ----------
+    match /vaults/{vaultId}/jobs/{jobId} {
+      allow get: if isAuthorizedMember(vaultId) && isValidId(vaultId) && isValidId(jobId);
+      allow list: if isAuthorizedMember(vaultId) && resource.data.ownerId == 'primary';
+
+      allow create: if isAuthorizedMember(vaultId)
+        && isValidId(vaultId)
+        && isValidId(jobId)
+        && isValidJob(incoming(), 'primary')
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAuthorizedMember(vaultId)
+        && isValidId(vaultId)
+        && isValidId(jobId)
+        && isValidJob(incoming(), 'primary')
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['dailyCommuteCost', 'workDaysPerMonth', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'track', 'company', 'role', 'zone', 'modality', 'status',
+            'receivedBy', 'contactName', 'contactPhone', 'contactEmail',
+            'estimatedGrossPay', 'dailyCommuteCost', 'workDaysPerMonth', 'dailyWorkHours',
+            'travelTimeMinutes', 'transfersCount', 'interviewDate',
+            'address', 'redFlags', 'quickTags', 'notes', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isAuthorizedMember(vaultId) && isValidId(vaultId) && isValidId(jobId);
+    }
+
+    match /vaults/{vaultId}/transitFavorites/{lineId} {
+      allow get: if isAuthorizedMember(vaultId) && isValidId(vaultId) && isValidId(lineId);
+      allow list: if isAuthorizedMember(vaultId) && resource.data.ownerId == 'primary';
+
+      allow create: if isAuthorizedMember(vaultId)
+        && isValidId(vaultId)
+        && isValidId(lineId)
+        && isValidTransitLine(incoming(), 'primary')
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAuthorizedMember(vaultId)
+        && isValidId(vaultId)
+        && isValidId(lineId)
+        && isValidTransitLine(incoming(), 'primary')
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'mode', 'line', 'branch', 'stopOrStation',
+          'fare', 'frequencyMinutes', 'scheduleTimes', 'lastService', 'notes', 'updatedAt'
+        ]);
+
+      allow delete: if isAuthorizedMember(vaultId) && isValidId(vaultId) && isValidId(lineId);
+    }
+
+    match /vaults/{vaultId}/expenses/{expenseId} {
+      allow get: if isAuthorizedMember(vaultId) && isValidId(vaultId) && isValidId(expenseId);
+      allow list: if isAuthorizedMember(vaultId) && resource.data.ownerId == 'primary';
+
+      allow create: if isAuthorizedMember(vaultId)
+        && isValidId(vaultId)
+        && isValidId(expenseId)
+        && isValidExpense(incoming(), 'primary')
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAuthorizedMember(vaultId)
+        && isValidId(vaultId)
+        && isValidId(expenseId)
+        && isValidExpense(incoming(), 'primary')
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['paid', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'amount', 'type', 'category', 'month',
+            'dueDay', 'paid', 'recurring', 'notes', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isAuthorizedMember(vaultId) && isValidId(vaultId) && isValidId(expenseId);
+    }
+
+    match /vaults/{vaultId}/private/settings {
+      allow get: if isAuthorizedMember(vaultId) && isValidId(vaultId);
+      allow list: if false;
+
+      allow create: if isAuthorizedMember(vaultId)
+        && isValidId(vaultId)
+        && isValidPrivateSettings(incoming(), 'primary')
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAuthorizedMember(vaultId)
+        && isValidId(vaultId)
+        && isValidPrivateSettings(incoming(), 'primary')
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['rent', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['safety', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['dailyStreetChecklist', 'dailyStreetChecklistDate', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['customFareRates', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['senderName', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['lastBackupAt', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'rent', 'safety', 'dailyStreetChecklist', 'dailyStreetChecklistDate',
+            'customFareRates', 'senderName', 'lastBackupAt', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isAuthorizedMember(vaultId) && isValidId(vaultId);
+    }
+
+    // ---------- Legacy Read-Only Paths (One-time migration for primary owner) ----------
+    match /users/{userId}/jobs/{jobId} {
+      allow get: if isLegacyOwner(userId) && isValidId(userId) && isValidId(jobId);
+      allow list: if isLegacyOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /users/{userId}/transitFavorites/{lineId} {
+      allow get: if isLegacyOwner(userId) && isValidId(userId) && isValidId(lineId);
+      allow list: if isLegacyOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /users/{userId}/private/settings {
+      allow get: if isLegacyOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow write: if false;
+    }
+  }
+}

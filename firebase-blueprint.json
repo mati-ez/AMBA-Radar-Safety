@@ -1,0 +1,365 @@
+{
+  "entities": {
+    "JobApplication": {
+      "title": "JobApplication",
+      "description": "Postulación laboral individual privada del usuario en el AMBA.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "track": {
+          "type": "string",
+          "enum": ["quick_cash", "it_career"]
+        },
+        "company": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "zone": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "modality": {
+          "type": "string",
+          "enum": ["onsite", "hybrid", "remote"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["sent", "hand_delivered", "seen", "interview", "trial", "hired", "discarded"]
+        },
+        "receivedBy": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "contactName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "contactPhone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "contactEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "estimatedGrossPay": {
+          "type": "number"
+        },
+        "dailyCommuteCost": {
+          "type": "number"
+        },
+        "workDaysPerMonth": {
+          "type": "number"
+        },
+        "dailyWorkHours": {
+          "type": "number"
+        },
+        "travelTimeMinutes": {
+          "type": "number"
+        },
+        "transfersCount": {
+          "type": "number"
+        },
+        "interviewDate": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "address": {
+          "type": "object"
+        },
+        "redFlags": {
+          "type": "object"
+        },
+        "quickTags": {
+          "type": "array"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "track",
+        "company",
+        "role",
+        "zone",
+        "modality",
+        "status",
+        "estimatedGrossPay",
+        "dailyCommuteCost",
+        "workDaysPerMonth",
+        "dailyWorkHours",
+        "travelTimeMinutes",
+        "transfersCount",
+        "address",
+        "redFlags",
+        "quickTags",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedTransitLine": {
+      "title": "SavedTransitLine",
+      "description": "Línea frecuente de colectivo, tren o subte guardada para consulta offline.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["bus", "train", "subte"]
+        },
+        "line": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "branch": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "stopOrStation": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "fare": {
+          "type": "number"
+        },
+        "frequencyMinutes": {
+          "type": "number"
+        },
+        "scheduleTimes": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "lastService": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "mode",
+        "line",
+        "branch",
+        "stopOrStation",
+        "fare",
+        "frequencyMinutes",
+        "scheduleTimes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PrivateSettings": {
+      "title": "PrivateSettings",
+      "description": "Configuración privada única del usuario: presupuesto de alquiler, ficha de equipo/emergencia (sin contraseñas ni tokens), checklists, tarifas personalizadas y nombre de remitente.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "rent": {
+          "type": "object"
+        },
+        "safety": {
+          "type": "object"
+        },
+        "dailyStreetChecklist": {
+          "type": "object"
+        },
+        "dailyStreetChecklistDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "customFareRates": {
+          "type": "object"
+        },
+        "senderName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "lastBackupAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "rent",
+        "safety",
+        "dailyStreetChecklist",
+        "dailyStreetChecklistDate",
+        "customFareRates",
+        "senderName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExpenseItem": {
+      "title": "ExpenseItem",
+      "description": "Gasto individual (fijo o variable/superficial) registrado por mes en el vault privado.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "amount": {
+          "type": "number"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["fixed", "variable"]
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "housing",
+            "utilities",
+            "food",
+            "transport",
+            "health",
+            "subscriptions",
+            "leisure",
+            "shopping",
+            "debt",
+            "other"
+          ]
+        },
+        "month": {
+          "type": "string",
+          "maxLength": 7,
+          "pattern": "^\\d{4}-\\d{2}$"
+        },
+        "dueDay": {
+          "type": "number"
+        },
+        "paid": {
+          "type": "boolean"
+        },
+        "recurring": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "amount",
+        "type",
+        "category",
+        "month",
+        "paid",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/vaults/{vaultId}/jobs/{jobId}": {
+      "schema": {
+        "$ref": "#/entities/JobApplication"
+      },
+      "description": "Postulaciones laborales compartidas exclusivamente en el vault privado 'primary' entre la cuenta titular y la cuenta de respaldo verificadas."
+    },
+    "/vaults/{vaultId}/transitFavorites/{lineId}": {
+      "schema": {
+        "$ref": "#/entities/SavedTransitLine"
+      },
+      "description": "Líneas y horarios de transporte frecuentes del vault privado 'primary'."
+    },
+    "/vaults/{vaultId}/expenses/{expenseId}": {
+      "schema": {
+        "$ref": "#/entities/ExpenseItem"
+      },
+      "description": "Gastos fijos y variables/superficiales por mes del vault privado 'primary'."
+    },
+    "/vaults/{vaultId}/private/settings": {
+      "schema": {
+        "$ref": "#/entities/PrivateSettings"
+      },
+      "description": "Documento único del vault privado 'primary' con presupuesto, ingresos, ficha de seguridad/IMEI, checklists y preferencias."
+    },
+    "/users/{userId}/jobs/{jobId}": {
+      "schema": {
+        "$ref": "#/entities/JobApplication"
+      },
+      "description": "Ruta legada de solo lectura para la cuenta titular (migración automática)."
+    },
+    "/users/{userId}/transitFavorites/{lineId}": {
+      "schema": {
+        "$ref": "#/entities/SavedTransitLine"
+      },
+      "description": "Ruta legada de solo lectura para la cuenta titular (migración automática)."
+    },
+    "/users/{userId}/private/settings": {
+      "schema": {
+        "$ref": "#/entities/PrivateSettings"
+      },
+      "description": "Ruta legada de solo lectura para la cuenta titular (migración automática)."
+    }
+  }
+}
