@@ -3,7 +3,7 @@
 PWA mobile-first para organizar búsqueda laboral en el AMBA, calcular viajes en transporte público, controlar gastos fijos y variables, y tener una ficha de seguridad/emergencia lista incluso sin conexión.
 
 ## Módulos principales
-- **Radar**: seguimiento de postulaciones (rápido / carrera IT), estado, alertas y cálculo de sueldo neto descontando viáticos.
+- **Radar**: seguimiento de postulaciones, estado, alertas y cálculo de sueldo neto descontando viáticos.
 - **Viajes**: planificador de recorridos con **Google Maps Platform** (Maps JS, Places y Routes API), paradas cercanas con **OpenStreetMap** (Overpass API) y accesos rápidos a Cuándo SUBO, Google Maps, Trenes en Vivo y BA Cómo Llego.
 - **Gastos**: registro mensual de gastos fijos (alquiler, servicios, etc.) y variables/superficiales, con copia rápida de recurrentes.
 - **Seguridad**: ficha offline del equipo (IMEI, línea, contactos de emergencia) y checklist diario.
